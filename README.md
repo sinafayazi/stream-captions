@@ -1,111 +1,97 @@
+<img src="icons/icon128.png" alt="" width="80">
+
 # Stream Captions
 
-Real-time subtitles for **any video or music on any site** — built first for
-**Kick**, and working out of the box on **Twitch** too. Speech recognition runs
-**fully on-device** with
-[Whisper](https://github.com/openai/whisper) via
-[transformers.js](https://github.com/huggingface/transformers.js) (WebGPU, WASM
-fallback). No server, no API key, no per-minute cost, nothing leaves your
-machine.
+**Live subtitles for Kick, Twitch, and almost any video or music. Free and private.**
 
-Because it taps the audio that's *already playing in the tab*, the same code
-handles **live streams, VODs, and music** — it just transcribes whatever's
-playing. For audio-only pages (music), captions float at the bottom of the page;
-for video, they overlay the player.
+Stream Captions is a Chrome extension that writes captions over whatever is playing in your tab. Speech recognition runs on your own computer, so your audio never leaves it.
 
-## Why not Google Speech-to-Text?
-Google's STT is only free for 60 min/month, then billed per minute. Whisper is
-free, unlimited, and MIT-licensed (fine for commercial use). The only cost is
-your own compute.
+### **[Add to Chrome → Chrome Web Store](https://chromewebstore.google.com/detail/stream-captions/begjmcgoemaocjakcbacmdobfdinhmlg)**
 
-## Install (from source)
-```bash
-cd stream-captions
-npm install
-npm run setup   # copies transformers.js + ONNX runtime into vendor/
-```
+## Get started
 
-Then load it in Chrome:
-1. Go to `chrome://extensions`
-2. Enable **Developer mode**
-3. **Load unpacked** → select this folder
-4. Open a Kick or Twitch stream or VOD, click the extension icon, flip
-   **Captions** on.
+1. [Install it](https://chromewebstore.google.com/detail/stream-captions/begjmcgoemaocjakcbacmdobfdinhmlg) from the Chrome Web Store.
+2. Open a stream or video on Kick or Twitch. If the page was already open, reload it.
+3. Click the extension icon and turn **Captions** on.
 
-First activation downloads the Whisper model (cached afterward). Give it a few
-seconds, then captions appear over the player.
+The first time, it downloads the speech model, so give it a moment. After that the model is cached.
 
-## Site access
-The extension runs automatically on **kick.com** and **twitch.tv**. It requests
-no other site access at install time.
+**On another site:** open the popup and click **Enable on this site**. Chrome asks for permission for that site only.
 
-For any other site, open the popup and click **Enable on this site** — Chrome
-asks for permission for that one site, the overlay is injected immediately, and
-the choice is remembered for future visits. Revoke it whenever you like from
-`chrome://extensions`.
+## What it does
 
-## How it works
-```
-content script (overlay.js)
-  ├─ finds the player <video>/<audio>
-  ├─ AudioContext + MediaElementSource  → speakers (playback untouched)
-  │                                      → AudioWorklet (capture-worklet.js)
-  ├─ Whisper via transformers.js (WebGPU → WASM fallback), on this thread
-  │    └─ local-agreement streaming: a word locks once two passes agree
-  └─ overlay <div> renders a two-line "lens" the transcript scrolls through
-```
-Inference runs on the content-script thread rather than in a Worker because
-content scripts can't construct a Worker from an extension URL.
+- **Live streams, past streams and music.** If a page has only audio, the captions sit at the bottom of the page.
+- **Easy to read.** Each sentence gets its own line, and so does each new speaker.
+- **Sounds too,** such as `♪ Music` and `[explosion]`.
+- **Per tab.** Turn captions on for one stream and leave the others alone.
+- **No account, no API key, no cost per minute.**
 
-## Settings (popup)
-- **Captions** — on/off, per tab
-- **Language** — English. The models shipped are the English-only Whisper
-  checkpoints, which are more accurate than the multilingual ones at the same
-  size; multilingual + translate needs a model switch as well as a picker
-- **Model** — tiny.en (fastest) / base.en / small.en (most accurate), switches
-  on the fly
-- **Position** — which corner the overlay sits in
+## Settings
+
+| Setting | Options |
+|---|---|
+| **Model** | Tiny (fastest), Base (balanced), Small (most accurate) |
+| **Position** | Bottom center, bottom left, bottom right, top center |
+| **Language** | English only for now |
+
+## Good to know
+
+- **Speed depends on your computer.** With WebGPU, Tiny and Base are close to real time. Without it, captions are much slower.
+- **Live captions run a few seconds behind.** For live streams, use Tiny or Base.
+- **Don't mute the player.** A muted player gives the extension nothing to hear. Low volume is fine.
+- **YouTube doesn't work yet.**
+- **Some other sites stay silent,** because they don't let extensions read their audio.
 
 ## Privacy
-Nothing is collected or transmitted. Audio and transcripts stay in memory on
-your device and are discarded as you go. See [PRIVACY.md](PRIVACY.md).
 
-## Status / roadmap
-Working:
-- [x] On-device transcription overlay for Kick and Twitch (live & VOD)
-- [x] Any other site via per-site opt-in
-- [x] New line per sentence, per speaker turn, and on Whisper's own `>>` marker
-- [x] Non-speech reported the way captions do: `♪ Music`, `[explosion]`, `···`
-- [x] Model switching, overlay position, streaming word-lock display
-- [x] ONNX runtime + transformers.js vendored locally (no remotely hosted code)
+There's no tracking and no analytics, and audio and captions are never uploaded or saved. The only download is the speech model, from Hugging Face. Details are in [PRIVACY.md](PRIVACY.md).
 
-Planned:
-- [ ] Multilingual picker + translate-to-English (needs the multilingual checkpoints back)
-- [ ] Timestamp-accurate audio trimming (currently trims by word-count fraction)
-- [ ] Real VAD instead of an RMS gate, so music/noise stops triggering hallucinations
-- [ ] `.srt` / `.vtt` export for VODs
-- [ ] Caption styling controls (size, opacity, line count)
-- [ ] Keyboard shortcut to toggle without opening the popup
-- [ ] Work out why YouTube fails, and support it properly
+## For developers
 
-## Notes & limitations
-- **WebGPU** gives near-real-time on `tiny`/`base`; WASM-only is much slower.
-- **Live latency** is a few seconds. Use `tiny`/`base` for live.
-- Sentence trimming currently assumes a roughly constant speaking rate, so a long
-  mid-utterance pause can smear a line. Timestamp-based trimming is the fix.
-- Sites that serve media cross-origin without CORS headers produce silence —
-  `createMediaElementSource` can't read those samples. Kick and Twitch both use
-  MSE, so they're fine.
-- **A muted player can't be captioned.** The audio tap sits after the element's
-  volume, so a muted element emits actual zeroes and there is nothing to
-  transcribe. Low volume is fine — that's compensated for on the capture branch,
-  without changing what you hear.
-- **YouTube doesn't work yet** and is not claimed as supported. You can still try
-  it via **Enable on this site**, but expect it to fail — investigating is on the
-  roadmap above.
-- **Legal:** Whisper's license is clean for commercial use, but re-publishing
-  *other people's* stream content has Kick/Twitch ToS and copyright implications
-  independent of the transcription tech. Fine for personal use or your own channels.
+### Run from source
+
+```bash
+git clone https://github.com/sinafayazi/stream-captions.git
+cd stream-captions
+npm install
+npm run setup
+```
+
+`npm run setup` copies transformers.js and the ONNX runtime into `vendor/`. Then, in Chrome:
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and pick this folder.
+
+`npm run package` builds the zip for the store.
+
+### How it works
+
+```
+content script (overlay.js)
+  ├─ finds the player's <video> or <audio>
+  ├─ taps its audio → speakers (playback is unchanged)
+  │                 → AudioWorklet (capture-worklet.js)
+  ├─ runs Whisper with transformers.js (WebGPU, or WASM as a fallback)
+  │    └─ a word is locked in once two passes agree on it
+  └─ draws the captions over the player
+```
+
+Whisper runs on the content script's own thread, because content scripts can't start a Worker from an extension URL.
+
+### Planned
+
+- More languages, and translation to English
+- YouTube support
+- `.srt` and `.vtt` export for past streams
+- Caption size, opacity and number of lines
+- A keyboard shortcut to turn captions on and off
+- Better voice detection, so noise and music cause fewer wrong captions
+- More exact timing when trimming audio
+
+Found a bug or have an idea? [Open an issue](https://github.com/sinafayazi/stream-captions/issues).
 
 ## License
-MIT
+
+[MIT](LICENSE). It covers this code, not the streams you caption: reposting someone else's content is still subject to their rights and the site's rules.
+
+Built with [Whisper](https://github.com/openai/whisper) and [transformers.js](https://github.com/huggingface/transformers.js).
